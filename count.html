@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>プレイ人数 ― ITしごと力チェック</title>
+<style>
+  body{margin:0;font-family:"BIZ UDPGothic","Hiragino Sans",Meiryo,sans-serif;color:#1B2A4A;background:#fff;
+       background-image:linear-gradient(#E4ECF6 1px,transparent 1px),linear-gradient(90deg,#E4ECF6 1px,transparent 1px);background-size:24px 24px;
+       word-break:auto-phrase;line-break:strict}
+  main{max-width:640px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:24px;margin:0 0 4px}
+  p{margin:0 0 16px;color:#4A5A7A;font-size:14px;line-height:1.6}
+  label{font-weight:bold}
+  input,button{font:inherit;font-size:16px;padding:6px 10px;border:2px solid #1B2A4A;background:#fff;color:#1B2A4A}
+  button{background:#FFC93C;font-weight:bold;cursor:pointer}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+  table{width:100%;border-collapse:collapse;background:#fff;border:3px solid #1B2A4A}
+  th,td{border:1px solid #C4D7EC;padding:10px;text-align:right;font-size:16px}
+  th:first-child,td:first-child{text-align:left}
+  thead th{background:#1B2A4A;color:#fff}
+  tr.main td{font-size:22px;font-weight:bold}
+  .sub td:first-child{padding-left:24px;color:#4A5A7A}
+  .note{margin-top:16px;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <h1>ITしごと力チェック　プレイ人数</h1>
+  <p>名前や点数は集めていません。回数だけです。</p>
+  <div class="row">
+    <label for="d">日付</label>
+    <input type="date" id="d">
+    <button id="go">表示</button>
+  </div>
+  <table>
+    <thead><tr><th></th><th id="dh">この日</th><th>これまでの合計</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table>
+  <p class="note">
+    ・「開いた人数」「認定証まで行った人数」は、同じスマホ・PCなら1日1回だけ数えます。<br>
+    ・ゲームごとの回数は、遊び終わるたびに数えます（ブースのPCで何人も遊ぶと、その分増えます）。<br>
+    ・ブースのPCでファイルを直接開いた場合（ネットなし）は数えません。
+  </p>
+</main>
+<script>
+(function(){
+  var NS = 'itskillcheck-2026';
+  var ROWS = [
+    ['open', '開いた人数', 'main'],
+    ['cert', '認定証まで行った人数', 'main'],
+    ['play-pita', 'ピタッと10秒（回）', 'sub'],
+    ['play-iai',  '居合い斬り（回）', 'sub'],
+    ['play-memo', '光る順番（回）', 'sub'],
+    ['play-bug',  'バグさがし（回）', 'sub'],
+    ['play-robo', 'ロボット道順（回）', 'sub']
+  ];
+  var d = document.getElementById('d');
+  var t = new Date();
+  d.value = t.getFullYear() + '-' + ('0'+(t.getMonth()+1)).slice(-2) + '-' + ('0'+t.getDate()).slice(-2);
+  function get(key){
+    return fetch('https://abacus.jasoncameron.dev/get/' + NS + '/' + key, {cache:'no-store'})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ return typeof j.value === 'number' ? j.value : 0; })
+      .catch(function(){ return '―'; });
+  }
+  function show(){
+    var day = d.value.replace(/-/g, '');
+    document.getElementById('dh').textContent = d.value ? d.value.slice(5).replace('-', '/') + ' の日' : 'この日';
+    var tb = document.getElementById('tb');
+    tb.innerHTML = '<tr><td colspan="3">読みこみ中…</td></tr>';
+    Promise.all(ROWS.map(function(r){ return Promise.all([get(r[0] + '-' + day), get(r[0])]); })).then(function(vals){
+      tb.innerHTML = ROWS.map(function(r, i){
+        return '<tr class="' + r[2] + '"><td>' + r[1] + '</td><td>' + vals[i][0] + '</td><td>' + vals[i][1] + '</td></tr>';
+      }).join('');
+    });
+  }
+  document.getElementById('go').onclick = show;
+  show();
+})();
+</script>
+</body>
+</html>

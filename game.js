@@ -1,5 +1,7 @@
 /* ITしごと力チェック ― 5つのミッション
-   名前・スコアはこの端末の localStorage にだけ保存し、どこにも送りません。 */
+   名前・スコアはこの端末の localStorage にだけ保存し、どこにも送りません。
+   人数を数えるため「開いた」「1回遊んだ」「認定証を出した」の回数だけを
+   カウンター（abacus.jasoncameron.dev）に送ります。名前・点数は送りません。 */
 (function(){
 'use strict';
 
@@ -33,6 +35,21 @@ function load(){
   return {name:'', scores:{}, iaiBest:null};
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+
+/* ---------- play counter (回数だけ・個人情報なし) ---------- */
+var CNT_NS = 'itskillcheck-2026';
+function ymd(){ var d = new Date(); return '' + d.getFullYear() + ('0'+(d.getMonth()+1)).slice(-2) + ('0'+d.getDate()).slice(-2); }
+function hit(k){
+  if(location.protocol === 'file:' || /^(localhost|127.0.0.1)$/.test(location.hostname)) return;
+  [k, k + '-' + ymd()].forEach(function(key){
+    try{ fetch('https://abacus.jasoncameron.dev/hit/' + CNT_NS + '/' + key, {mode:'cors', cache:'no-store'}).catch(function(){}); }catch(e){}
+  });
+}
+function hitOncePerDay(k){
+  var f = 'itskill_cnt_' + k;
+  try{ if(localStorage.getItem(f) === ymd()) return; localStorage.setItem(f, ymd()); }catch(e){}
+  hit(k);
+}
 
 /* ---------- helpers ---------- */
 var app = document.getElementById('app');
@@ -85,7 +102,7 @@ function showTitle(){
     '<div class="name-box">' +
       '<label for="nm">認定証にのせる名前</label>' +
       '<input id="nm" maxlength="10" autocomplete="off" placeholder="ニックネームでもOK" value="' + esc(S.name) + '">' +
-      '<p class="note">名前と記録はこの端末の中だけに保存されます。どこにも送られません。</p>' +
+      '<p class="note">名前と記録はこの端末の中だけに保存され、どこにも送られません（遊んだ回数だけを数えています）。</p>' +
     '</div>' +
     '<div class="stack" style="margin-top:20px"><button class="btn" id="go">ミッションへ進む</button></div>' +
     '<p class="foot">' + SCHOOL + '</p>';
@@ -144,6 +161,7 @@ function comment(sc){
 function result(m, sc, detail, extra){
   var prev = S.scores[m.id];
   var isBest = prev==null || sc>prev;
+  hit('play-' + m.id);
   if(isBest){ S.scores[m.id] = sc; save(); }
   var box = document.createElement('div');
   box.className = 'result';
@@ -462,6 +480,7 @@ function today(){ var d = new Date(); return d.getFullYear() + '年' + (d.getMon
 
 function showCert(){
   clearAll();
+  hitOncePerDay('cert');
   var t = topMission(), total = M.reduce(function(a,m){ return a + (S.scores[m.id]||0); }, 0);
   app.innerHTML =
     '<button class="back" id="bk">← ミッション一覧</button>' +
@@ -535,5 +554,6 @@ function saveCertImage(t, total){
 }
 
 /* ---------- start ---------- */
+hitOncePerDay('open');
 if(S.scores && Object.keys(S.scores).length) showMap(); else showTitle();
 })();
