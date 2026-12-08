@@ -11,19 +11,19 @@ var KEY = 'itskill_v1';
 var M = [
   {id:'pita', mark:'集', name:'ピタッと10秒', skill:'集中力', color:'var(--c-pita)', hex:'#3B7DD8',
    job:'プログラマー', jobText:'何百行ものプログラムを、最後まで気をぬかずに書き上げる仕事。',
-   how:'「スタート」を押すと時計が動きます。3秒たつと数字が消えるので、頭の中で数えて、ちょうど10.00秒だと思ったら「ストップ」。'},
+   how:['「スタート」で時計が動く','3秒たつと、数字が消える','頭の中で数えて、10.00秒で「ストップ」']},
   {id:'iai', mark:'反', name:'居合い斬り', skill:'反射神経', color:'var(--c-iai)', hex:'#E8453C',
    job:'ゲームクリエイター', jobText:'0.1秒の「手ごたえ」を調整して、さわって気持ちいいゲームを作る仕事。',
-   how:'画面が赤くなって「斬」が出たら、すぐに画面をタップ（PCはスペースキー）。早すぎると「お手つき」。3本勝負です。'},
+   how:['画面が赤くなり「斬」が出たら合図','すぐにタップ（PCはスペースキー）','早すぎると「お手つき」。3本勝負']},
   {id:'memo', mark:'記', name:'光る順番', skill:'記憶力', color:'var(--c-memo)', hex:'#8A5CD6',
    job:'ネットワークエンジニア', jobText:'何百台もの機器のつながりを頭に入れて、インターネットを止めない仕事。',
-   how:'9つのパネルが順番に光ります。終わったら、同じ順番でタップ。成功するたびに1つずつ長くなります。2回まちがえたら終わり。'},
+   how:['9つのパネルが、順番に光る','光り終わったら、同じ順番でタップ','成功するたびに、1つずつ長くなる','2回まちがえたら、おしまい']},
   {id:'bug', mark:'観', name:'バグさがし', skill:'観察力', color:'var(--c-bug)', hex:'#1FA3A3',
    job:'セキュリティエンジニア', jobText:'何万行ものプログラムの中から、あやしい1か所を見つけ出す仕事。',
-   how:'同じ文字が並ぶ中に、1つだけちがう文字（バグ）がまざっています。見つけてタップ。制限時間は25秒。まちがえると2秒へります。'},
+   how:['1つだけちがう文字（バグ）を探す','見つけたら、そこをタップ','制限時間は25秒。まちがえると2秒へる']},
   {id:'robo', mark:'論', name:'ロボット道順', skill:'論理力', color:'var(--c-robo)', hex:'#F08A24',
    job:'システムエンジニア', jobText:'「順番」と「もしも」を組み合わせて、世の中の仕組みを設計する仕事。',
-   how:'矢印ボタンでロボットへの命令を並べて「実行」。黒いマスは壁です。ロボットは命令どおりにしか動きません。全3ステージ。'}
+   how:['矢印ボタンで、命令を並べる','「実行」を押すと、ロボットが動く','黒いマスは壁。全3ステージ']}
 ];
 
 /* ---------- storage ---------- */
@@ -125,7 +125,7 @@ function head(m){
   return '<button class="back" id="bk">← ミッション一覧</button>' +
     '<div class="g-head"><span class="chip" style="background:' + m.color + '">' + m.mark + '</span>' +
     '<div><h2>' + m.name + '</h2><div class="skill">' + m.skill + 'をチェック</div></div></div>' +
-    '<div class="howto"><h3>遊び方</h3><p style="margin:0">' + m.how + '</p></div>';
+    '<div class="howto"><h3>遊び方</h3><ol>' + m.how.map(function(t){ return '<li>' + t + '</li>'; }).join('') + '</ol></div>';
 }
 function bindBack(){ byId('bk').onclick = showMap; }
 
@@ -419,7 +419,7 @@ function gRobo(){
   };
   function fail(t){
     running = false; fails[stage]++; beep(150,.25,'square',.1);
-    msg('バグ発見！ ' + t + '。どこを直す？', 'bad');
+    msg('バグ発見！ どこを直す？\n' + t, 'bad');
   }
   function clearStage(){
     msg('ステージクリア！', 'good'); beep(880,.1); later(function(){ beep(1175,.15); }, 120);
@@ -438,7 +438,7 @@ function gRobo(){
 
 /* ---------- 認定証 ---------- */
 function radarSVG(size){
-  var cx = size/2, cy = size/2 + 6, R = size*0.33, n = M.length, h = '';
+  var cx = size/2, cy = size/2 + 8, R = size*0.36, n = M.length, h = '';
   function pt(i, r){ var a = -Math.PI/2 + i*2*Math.PI/n; return [cx + r*Math.cos(a), cy + r*Math.sin(a)]; }
   [0.25,0.5,0.75,1].forEach(function(f){
     h += '<polygon points="' + M.map(function(_,i){ return pt(i,R*f).join(','); }).join(' ') + '" fill="none" stroke="#C4D7EC" stroke-width="1.5"/>';
@@ -446,12 +446,12 @@ function radarSVG(size){
   M.forEach(function(_,i){ var p = pt(i,R); h += '<line x1="' + cx + '" y1="' + cy + '" x2="' + p[0] + '" y2="' + p[1] + '" stroke="#C4D7EC" stroke-width="1.5"/>'; });
   h += '<polygon points="' + M.map(function(m,i){ return pt(i, R*Math.max(.04,(S.scores[m.id]||0)/100)).join(','); }).join(' ') + '" fill="rgba(255,201,60,.55)" stroke="#1B2A4A" stroke-width="3" stroke-linejoin="round"/>';
   M.forEach(function(m,i){
-    var p = pt(i, R+34), anchor = Math.abs(p[0]-cx)<5 ? 'middle' : (p[0]>cx ? 'start' : 'end');
+    var p = pt(i, R+26), anchor = Math.abs(p[0]-cx)<5 ? 'middle' : (p[0]>cx ? 'start' : 'end');
     if(anchor!=='middle') p[0] += (p[0]>cx ? -14 : 14);
-    h += '<text x="' + p[0] + '" y="' + (p[1]-4) + '" text-anchor="' + anchor + '" font-size="15" font-weight="700" fill="' + m.hex + '">' + m.skill + '</text>';
-    h += '<text x="' + p[0] + '" y="' + (p[1]+15) + '" text-anchor="' + anchor + '" font-size="15" fill="#1B2A4A">' + (S.scores[m.id]||0) + '</text>';
+    h += '<text x="' + p[0] + '" y="' + (p[1]-4) + '" text-anchor="' + anchor + '" font-size="17" font-weight="700" fill="' + m.hex + '">' + m.skill + '</text>';
+    h += '<text x="' + p[0] + '" y="' + (p[1]+15) + '" text-anchor="' + anchor + '" font-size="17" fill="#1B2A4A">' + (S.scores[m.id]||0) + '</text>';
   });
-  return '<svg class="radar" viewBox="-50 -14 ' + (size+100) + ' ' + (size+20) + '" role="img" aria-label="5つの力のレーダーチャート">' + h + '</svg>';
+  return '<svg class="radar" viewBox="-34 -6 ' + (size+68) + ' ' + (size+24) + '" role="img" aria-label="5つの力のレーダーチャート">' + h + '</svg>';
 }
 function topMission(){
   var best = M[0];
@@ -521,7 +521,7 @@ function saveCertImage(t, total){
     x.font = '34px ' + F; x.fillText('いちばんの力', W/2, 1160);
     x.fillStyle = t.hex; x.font = '70px ' + D; x.fillText(t.skill, W/2, 1235);
     x.fillStyle = '#FFF6DA'; x.fillRect(110,1265,W-220,100); x.strokeStyle = '#1B2A4A'; x.lineWidth = 4; x.strokeRect(110,1265,W-220,100);
-    x.fillStyle = '#1B2A4A'; x.font = 'bold 40px ' + F; x.fillText('この力がいきる仕事：' + t.job, W/2, 1330);
+    x.fillStyle = '#1B2A4A'; x.font = 'bold 36px ' + F; x.fillText('この力がいきる仕事：' + t.job, W/2, 1330);
     x.fillStyle = '#4A5A7A'; x.font = '30px ' + F; x.fillText(today() + '　' + ISSUER, W/2, 1420);
     c.toBlob(function(b){
       var url = URL.createObjectURL(b), a = document.createElement('a');
