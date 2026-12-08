@@ -1,0 +1,539 @@
+/* ITしごと力チェック ― 5つのミッション
+   名前・スコアはこの端末の localStorage にだけ保存し、どこにも送りません。 */
+(function(){
+'use strict';
+
+var SCHOOL = '中央情報大学校';
+var ISSUER = '中央情報大学校 教務部長 内池 雄';
+var EVENT  = '青少年と未来をつなぐ教室（前橋市立元総社中学校 2026年12月9日）';
+var KEY = 'itskill_v1';
+
+var M = [
+  {id:'pita', mark:'集', name:'ピタッと10秒', skill:'集中力', color:'var(--c-pita)', hex:'#3B7DD8',
+   job:'プログラマー', jobText:'何百行ものプログラムを、最後まで気をぬかずに書き上げる仕事。',
+   how:'「スタート」を押すと時計が動きます。3秒たつと数字が消えるので、頭の中で数えて、ちょうど10.00秒だと思ったら「ストップ」。'},
+  {id:'iai', mark:'反', name:'居合い斬り', skill:'反射神経', color:'var(--c-iai)', hex:'#E8453C',
+   job:'ゲームクリエイター', jobText:'0.1秒の「手ごたえ」を調整して、さわって気持ちいいゲームを作る仕事。',
+   how:'画面が赤くなって「斬」が出たら、すぐに画面をタップ（PCはスペースキー）。早すぎると「お手つき」。3本勝負です。'},
+  {id:'memo', mark:'記', name:'光る順番', skill:'記憶力', color:'var(--c-memo)', hex:'#8A5CD6',
+   job:'ネットワークエンジニア', jobText:'何百台もの機器のつながりを頭に入れて、インターネットを止めない仕事。',
+   how:'9つのパネルが順番に光ります。終わったら、同じ順番でタップ。成功するたびに1つずつ長くなります。2回まちがえたら終わり。'},
+  {id:'bug', mark:'観', name:'バグさがし', skill:'観察力', color:'var(--c-bug)', hex:'#1FA3A3',
+   job:'セキュリティエンジニア', jobText:'何万行ものプログラムの中から、あやしい1か所を見つけ出す仕事。',
+   how:'同じ文字が並ぶ中に、1つだけちがう文字（バグ）がまざっています。見つけてタップ。制限時間は25秒。まちがえると2秒へります。'},
+  {id:'robo', mark:'論', name:'ロボット道順', skill:'論理力', color:'var(--c-robo)', hex:'#F08A24',
+   job:'システムエンジニア', jobText:'「順番」と「もしも」を組み合わせて、世の中の仕組みを設計する仕事。',
+   how:'矢印ボタンでロボットへの命令を並べて「実行」。黒いマスは壁です。ロボットは命令どおりにしか動きません。全3ステージ。'}
+];
+
+/* ---------- storage ---------- */
+var S = load();
+function load(){
+  try{ var s = JSON.parse(localStorage.getItem(KEY)); if(s && s.scores) return s; }catch(e){}
+  return {name:'', scores:{}, iaiBest:null};
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+
+/* ---------- helpers ---------- */
+var app = document.getElementById('app');
+var timers = [];
+function later(fn, ms){ var t = setTimeout(fn, ms); timers.push(t); return t; }
+var rafId = 0;
+function clearAll(){ timers.forEach(clearTimeout); timers = []; cancelAnimationFrame(rafId); keyHandler = null; }
+function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function clamp(v){ return Math.max(0, Math.min(100, Math.round(v))); }
+function byId(id){ return document.getElementById(id); }
+function mission(id){ for(var i=0;i<M.length;i++) if(M[i].id===id) return M[i]; }
+function rnd(a,b){ return a + Math.random()*(b-a); }
+
+var keyHandler = null;
+document.addEventListener('keydown', function(e){
+  if(keyHandler && (e.code==='Space' || e.code==='Enter') && document.activeElement.tagName!=='INPUT'){
+    e.preventDefault(); if(!e.repeat) keyHandler(e);
+  }
+});
+
+/* tiny sounds */
+var actx = null;
+function beep(freq, dur, type, vol){
+  try{
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    var o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || 'square'; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || .08, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
+  }catch(e){}
+}
+function tap(el, fn){
+  el.addEventListener('pointerdown', function(e){ if(e.button>0) return; e.preventDefault(); fn(e); });
+}
+
+/* ---------- screens ---------- */
+function showTitle(){
+  clearAll();
+  app.innerHTML =
+    '<div class="title-top">' +
+      '<span class="terminal" style="font-weight:700">はじめ</span>' +
+      '<span class="arrow"></span>' +
+      '<div class="process" style="display:block;padding:18px">' +
+        '<div class="kicker">' + SCHOOL + ' ／ 青少年と未来をつなぐ教室</div>' +
+        '<h1>ITしごと力<br>チェック<small>5つのミッション</small></h1>' +
+      '</div>' +
+    '</div>' +
+    '<p class="lead">ITの仕事に使う5つの力を、ミニゲームで調べます。5つ全部クリアすると、あなただけの認定証がもらえます。</p>' +
+    '<div class="name-box">' +
+      '<label for="nm">認定証にのせる名前</label>' +
+      '<input id="nm" maxlength="10" autocomplete="off" placeholder="ニックネームでもOK" value="' + esc(S.name) + '">' +
+      '<p class="note">名前と記録はこの端末の中だけに保存されます。どこにも送られません。</p>' +
+    '</div>' +
+    '<div class="stack" style="margin-top:20px"><button class="btn" id="go">ミッションへ進む</button></div>' +
+    '<p class="foot">' + SCHOOL + '</p>';
+  byId('go').onclick = function(){ S.name = byId('nm').value.trim(); save(); beep(660,.08); showMap(); };
+}
+
+function showMap(){
+  clearAll();
+  var done = M.filter(function(m){ return S.scores[m.id] != null; }).length;
+  var h = '<div class="map-head"><h2>ミッション</h2><span class="who">' + (S.name ? esc(S.name)+' さん' : '') + '　' + done + '/5 クリア</span></div>';
+  h += '<span class="terminal" style="font-weight:700;padding:8px">はじめ</span><span class="arrow"></span>';
+  M.forEach(function(m){
+    var sc = S.scores[m.id];
+    h += '<button class="process mission' + (sc!=null?' done':'') + '" data-id="' + m.id + '">' +
+         '<span class="chip" style="background:' + m.color + '">' + m.mark + '</span>' +
+         '<span class="txt"><b>' + m.name + '</b><span>' + m.skill + 'をチェック</span></span>' +
+         (sc!=null ? '<span class="score">' + sc + '</span>' : '<span class="score empty">未挑戦</span>') +
+         '</button><span class="arrow"></span>';
+  });
+  var ready = done === 5;
+  h += '<button class="decision' + (ready?' ready':'') + '" id="dec" style="border:0;background:none;padding:0"' + (ready?'':' aria-disabled="true"') + '>' +
+       '<svg viewBox="0 0 200 120" preserveAspectRatio="none" aria-hidden="true"><polygon points="100,2 198,60 100,118 2,60"/></svg>' +
+       '<span>5つ全部<br>クリアした？</span></button>';
+  h += '<div class="yes-no"><span class="no">いいえ → 上のミッションへ</span><span>はい ↓</span></div>';
+  h += '<span class="arrow"></span>';
+  h += '<button class="terminal" id="toCert" style="font-weight:700;' + (ready?'background:var(--run)':'opacity:.45') + '"' + (ready?'':' disabled') + '>認定証を見る</button>';
+  h += '<div class="stack" style="margin-top:22px"><button class="back" id="toTitle">名前を変える</button></div>';
+  app.innerHTML = h;
+  Array.prototype.forEach.call(app.querySelectorAll('.mission'), function(b){
+    b.onclick = function(){ beep(520,.06); showGame(b.getAttribute('data-id')); };
+  });
+  if(ready){ byId('toCert').onclick = showCert; byId('dec').onclick = showCert; }
+  byId('toTitle').onclick = showTitle;
+}
+
+function head(m){
+  return '<button class="back" id="bk">← ミッション一覧</button>' +
+    '<div class="g-head"><span class="chip" style="background:' + m.color + '">' + m.mark + '</span>' +
+    '<div><h2>' + m.name + '</h2><div class="skill">' + m.skill + 'をチェック</div></div></div>' +
+    '<div class="howto"><h3>遊び方</h3><p style="margin:0">' + m.how + '</p></div>';
+}
+function bindBack(){ byId('bk').onclick = showMap; }
+
+function showGame(id){
+  clearAll();
+  ({pita:gPita, iai:gIai, memo:gMemo, bug:gBug, robo:gRobo})[id]();
+  window.scrollTo(0,0);
+}
+
+function comment(sc){
+  if(sc>=90) return 'プロ級！この力は大きな武器になります。';
+  if(sc>=70) return 'すごい！かなり向いています。';
+  if(sc>=50) return 'いい感じ。練習するとまだまだ伸びます。';
+  return 'ここからが伸びしろ。もう一回やってみよう。';
+}
+function result(m, sc, detail, extra){
+  var prev = S.scores[m.id];
+  var isBest = prev==null || sc>prev;
+  if(isBest){ S.scores[m.id] = sc; save(); }
+  var box = document.createElement('div');
+  box.className = 'result';
+  box.innerHTML =
+    '<div class="detail">' + detail + '</div>' +
+    '<div class="pts" style="color:' + m.color + '">' + sc + '<small> 点</small></div>' +
+    '<div class="comment">' + comment(sc) + '</div>' +
+    (extra || '') +
+    '<div class="best">' + (isBest ? (prev==null ? '記録しました' : '自己ベスト更新！') : 'あなたのベストは ' + prev + ' 点') + '</div>' +
+    '<div class="row" style="margin-top:14px"><button class="btn sub" id="again">もう一回</button><button class="btn" id="next">次へ</button></div>';
+  app.appendChild(box);
+  beep(sc>=70?880:440,.15,'triangle',.12);
+  byId('again').onclick = function(){ showGame(m.id); };
+  byId('next').onclick = function(){
+    var nxt = M.filter(function(x){ return S.scores[x.id]==null; })[0];
+    if(nxt) showGame(nxt.id); else showMap();
+  };
+  setTimeout(function(){ box.scrollIntoView({behavior:'smooth', block:'center'}); }, 50);
+}
+
+/* ---------- 1. ピタッと10秒 ---------- */
+function gPita(){
+  var m = mission('pita');
+  app.innerHTML = head(m) +
+    '<div class="stage" id="st"><div class="big-num" id="num">0.00</div><div class="hint" id="hint">10.00秒ちょうどを目指そう</div>' +
+    '<button class="btn" id="b" style="margin-top:22px;max-width:260px">スタート</button></div>';
+  bindBack();
+  var t0 = 0, running = false, finished = false;
+  function loop(){
+    var e = (performance.now()-t0)/1000;
+    byId('num').textContent = e < 3 ? e.toFixed(2) : '?.??';
+    if(e>=3) byId('hint').textContent = 'ここからは頭の中で数えよう';
+    rafId = requestAnimationFrame(loop);
+  }
+  function press(){
+    if(finished) return;
+    if(!running){
+      running = true; t0 = performance.now(); beep(660,.08);
+      byId('b').textContent = 'ストップ'; loop();
+    }else{
+      finished = true; cancelAnimationFrame(rafId);
+      var e = (performance.now()-t0)/1000, diff = e-10;
+      byId('num').textContent = e.toFixed(2);
+      byId('b').style.display = 'none';
+      byId('hint').textContent = Math.abs(diff)<0.005 ? 'ぴったり！' : (diff>0 ? (diff.toFixed(2)+'秒 おそい') : ((-diff).toFixed(2)+'秒 はやい'));
+      keyHandler = null;
+      result(m, clamp(100 - Math.abs(diff)*60), '記録 ' + e.toFixed(2) + '秒（ずれ ' + Math.abs(diff).toFixed(2) + '秒）');
+    }
+  }
+  tap(byId('b'), press);
+  keyHandler = press;
+}
+
+/* ---------- 2. 居合い斬り ---------- */
+function gIai(){
+  var m = mission('iai');
+  app.innerHTML = head(m) +
+    '<div class="stage iai-stage" id="st"><div id="msg" style="font-weight:700;font-size:20px">画面をタップしてはじめる</div>' +
+    '<div class="kanji" id="kj" style="visibility:hidden">斬</div>' +
+    '<div class="rounds" id="rd"><span>1本目 −</span><span>2本目 −</span><span>3本目 −</span></div></div>';
+  bindBack();
+  var st = byId('st'), state = 'idle', round = 0, times = [], goAt = 0;
+  var FOUL = 600;
+  function setRound(i, txt){ byId('rd').children[i].textContent = (i+1) + '本目 ' + txt; }
+  function arm(){
+    state = 'wait'; st.className = 'stage iai-stage wait';
+    byId('msg').textContent = 'かまえて…'; byId('kj').style.visibility = 'hidden';
+    later(function(){
+      state = 'go'; goAt = performance.now();
+      st.className = 'stage iai-stage go'; byId('msg').textContent = ''; byId('kj').style.visibility = 'visible';
+      beep(1200,.06,'sawtooth',.1);
+    }, rnd(1500, 4000));
+  }
+  function press(){
+    if(state==='idle'){ arm(); return; }
+    if(state==='wait'){
+      clearAll(); keyHandler = press;
+      times.push(FOUL); setRound(round, 'お手つき'); round++;
+      st.className = 'stage iai-stage foul'; byId('msg').textContent = 'お手つき！ 早すぎ';
+      beep(160,.2,'square',.1); next(); return;
+    }
+    if(state==='go'){
+      var t = Math.round(performance.now()-goAt);
+      times.push(Math.min(t, FOUL)); setRound(round, t + 'ms'); round++;
+      if(S.iaiBest==null || t<S.iaiBest){ S.iaiBest = t; save(); }
+      st.className = 'stage iai-stage'; byId('kj').style.visibility = 'hidden';
+      byId('msg').textContent = t + ' ミリ秒'; beep(880,.08);
+      next(); return;
+    }
+  }
+  function next(){
+    state = 'pause';
+    if(round<3){ later(function(){ byId('msg').textContent = '次へ…'; later(arm, 500); }, 900); }
+    else{
+      state = 'end'; keyHandler = null;
+      var avg = Math.round(times.reduce(function(a,b){return a+b;},0)/3);
+      result(m, clamp((FOUL-avg)/4.2), '3本の平均 ' + avg + ' ミリ秒（1ミリ秒＝1000分の1秒）',
+        '<div class="best">この端末のいちばん速い記録：' + (S.iaiBest!=null ? S.iaiBest + 'ms' : '−') + '</div>');
+    }
+  }
+  tap(st, press);
+  keyHandler = press;
+}
+
+/* ---------- 3. 光る順番 ---------- */
+function gMemo(){
+  var m = mission('memo');
+  var h = head(m) + '<div class="stage" id="st"><div class="memo-info"><span id="lv">レベル 3</span><span id="lf">のこり ●●</span></div><div class="memo-grid" id="gr">';
+  for(var i=0;i<9;i++) h += '<button aria-label="パネル' + (i+1) + '" disabled></button>';
+  h += '</div><div class="hint" id="hint">画面の「スタート」を押してね</div><button class="btn" id="b" style="margin-top:16px;max-width:240px">スタート</button></div>';
+  app.innerHTML = h; bindBack();
+  var cells = byId('gr').children, seq = [], len = 3, pos = 0, lives = 2, best = 0, input = false;
+  var tones = [262,294,330,349,392,440,494,523,587];
+  function enable(on){ for(var i=0;i<9;i++) cells[i].disabled = !on; input = on; }
+  function flash(i, cls, ms){ cells[i].classList.add(cls); later(function(){ cells[i].classList.remove(cls); }, ms); }
+  function play(newSeq){
+    enable(false);
+    if(newSeq){ seq = []; for(var k=0;k<len;k++){ var r; do{ r = Math.floor(Math.random()*9); }while(k>0 && r===seq[k-1]); seq.push(r); } }
+    byId('lv').textContent = 'レベル ' + len; byId('hint').textContent = 'よく見て…';
+    var gap = Math.max(380, 620 - len*25);
+    seq.forEach(function(c, k){ later(function(){ flash(c,'lit',gap*0.7); beep(tones[c],.18,'sine',.12); }, 500 + k*gap); });
+    later(function(){ pos = 0; enable(true); byId('hint').textContent = '同じ順番でタップ！'; }, 500 + seq.length*gap);
+  }
+  Array.prototype.forEach.call(cells, function(c, i){
+    tap(c, function(){
+      if(!input) return;
+      if(i===seq[pos]){
+        flash(i,'hit',180); beep(tones[i],.12,'sine',.12); pos++;
+        if(pos===seq.length){ best = len; len++; enable(false); byId('hint').textContent = 'せいかい！'; later(function(){ play(true); }, 700); }
+      }else{
+        flash(i,'miss',400); beep(150,.25,'square',.1); lives--; enable(false);
+        byId('lf').textContent = 'のこり ' + (lives>0 ? '●' : '−');
+        if(lives>0){ byId('hint').textContent = 'おしい！ もう一度同じ順番'; later(function(){ play(false); }, 900); }
+        else end();
+      }
+    });
+  });
+  function end(){
+    byId('hint').textContent = 'おしまい';
+    result(m, clamp((best-2)*17), '覚えられた長さ：' + (best||'−') + ' 個');
+  }
+  byId('b').onclick = function(){ byId('b').style.display='none'; play(true); };
+}
+
+/* ---------- 4. バグさがし ---------- */
+function gBug(){
+  var m = mission('bug');
+  var PAIRS = [['if','lf'],['0','O'],['let','1et'],['{}','{)'],[';',':'],['for','fon'],['==','=-'],['ok','0k'],['B','8'],['[]','[|'],['run','rnu'],['++','+t']];
+  var LIMIT = 25;
+  app.innerHTML = head(m) +
+    '<div class="stage" id="st" style="justify-content:flex-start"><div class="bug-info"><span id="fd">見つけた数 0</span><span id="tm">25.0秒</span></div>' +
+    '<div class="timebar"><i id="tb" style="width:100%"></i></div><div class="bug-grid" id="gr"></div>' +
+    '<button class="btn" id="b" style="margin-top:20px;max-width:240px">スタート</button></div>';
+  bindBack();
+  var found = 0, endAt = 0, playing = false, used = [];
+  function build(){
+    var n = found < 2 ? 4 : found < 5 ? 5 : 6;
+    var p; do{ p = PAIRS[Math.floor(Math.random()*PAIRS.length)]; }while(used.length && p===used[used.length-1]);
+    used.push(p);
+    var odd = Math.floor(Math.random()*n*n), gr = byId('gr');
+    gr.style.gridTemplateColumns = 'repeat(' + n + ',1fr)';
+    var h = '';
+    for(var i=0;i<n*n;i++) h += '<button data-o="' + (i===odd?1:0) + '">' + esc(i===odd?p[1]:p[0]) + '</button>';
+    gr.innerHTML = h;
+    Array.prototype.forEach.call(gr.children, function(b){
+      tap(b, function(){
+        if(!playing) return;
+        if(b.getAttribute('data-o')==='1'){
+          b.classList.add('found'); found++; byId('fd').textContent = '見つけた数 ' + found; beep(990,.08);
+          playing = false; later(function(){ playing = true; build(); }, 250);
+        }else{
+          b.classList.add('wrong'); endAt -= 2000; beep(150,.15,'square',.1);
+          byId('st').classList.remove('shake'); void byId('st').offsetWidth; byId('st').classList.add('shake');
+          later(function(){ b.classList.remove('wrong'); }, 300);
+        }
+      });
+    });
+  }
+  function loop(){
+    var left = Math.max(0, endAt - performance.now());
+    byId('tm').textContent = (left/1000).toFixed(1) + '秒';
+    byId('tb').style.width = (left/(LIMIT*10)) + '%';
+    if(left<=0){ finish(); return; }
+    rafId = requestAnimationFrame(loop);
+  }
+  function finish(){
+    playing = false; clearAll();
+    Array.prototype.forEach.call(byId('gr').children, function(b){ if(b.getAttribute('data-o')==='1') b.classList.add('found'); b.disabled = true; });
+    result(m, clamp(found*11), '25秒で見つけたバグ：' + found + ' 個');
+  }
+  byId('b').onclick = function(){ byId('b').style.display='none'; playing = true; endAt = performance.now()+LIMIT*1000; build(); loop(); };
+}
+
+/* ---------- 5. ロボット道順 ---------- */
+var MAPS = [
+  ['S..#.',
+   '##.#.',
+   '.....',
+   '.###.',
+   '....G'],
+  ['..#G.',
+   '.#...',
+   '...#.',
+   '#.#..',
+   'S...#'],
+  ['...#G',
+   '.#.#.',
+   '.#*..',
+   '.###.',
+   'S....']
+];
+var MAXCMD = 14;
+var DIRS = {'↑':[-1,0],'↓':[1,0],'←':[0,-1],'→':[0,1]};
+function gRobo(){
+  var m = mission('robo');
+  var stage = 0, fails = [0,0,0], prog = [], running = false;
+  app.innerHTML = head(m) +
+    '<div class="stage" id="st" style="justify-content:flex-start">' +
+    '<div style="font-weight:700;margin-bottom:8px" id="sg"></div>' +
+    '<div class="robo-board" id="bd"></div>' +
+    '<div class="prog" id="pg"></div>' +
+    '<div class="pad"><button data-d="↑" aria-label="上">↑</button><button data-d="↓" aria-label="下">↓</button><button data-d="←" aria-label="左">←</button><button data-d="→" aria-label="右">→</button></div>' +
+    '<div class="pad2"><button id="del">1つ消す</button><button id="clr">全部消す</button><button class="run" id="run">実行 ▶</button></div>' +
+    '<div class="robo-msg" id="ms"></div></div>';
+  bindBack();
+  function find(ch){ var g = MAPS[stage]; for(var r=0;r<5;r++){ var c = g[r].indexOf(ch); if(c>=0) return [r,c]; } return null; }
+  function draw(pos, trail, crash){
+    var g = MAPS[stage], h = '';
+    for(var r=0;r<5;r++) for(var c=0;c<5;c++){
+      var ch = g[r][c], cls = ch==='#'?'wall':ch==='G'?'goal':'', inner = ch==='G'?'G':ch==='*'?'<span class="star">★</span>':'';
+      if(trail && trail[r+','+c] && ch!=='#' && ch!=='G') cls += ' trail';
+      if(pos && pos[0]===r && pos[1]===c) inner += '<span class="robot' + (crash?' crash':'') + '"></span>';
+      h += '<div class="' + cls + '">' + inner + '</div>';
+    }
+    byId('bd').innerHTML = h;
+  }
+  function drawProg(now){
+    var pg = byId('pg');
+    if(!prog.length){ pg.innerHTML = '<span class="empty">ここに命令が並びます（最大' + MAXCMD + '個）</span>'; return; }
+    pg.innerHTML = prog.map(function(d,i){ return '<span' + (i===now?' class="now"':'') + '>' + d + '</span>'; }).join('');
+  }
+  function setStage(){
+    prog = []; byId('sg').textContent = 'ステージ ' + (stage+1) + ' / 3' + (find('*') ? '　★を通ってからG' : '　Gまで連れていこう');
+    draw(find('S')); drawProg(); msg('', '');
+  }
+  function msg(t, cls){ var e = byId('ms'); e.textContent = t; e.className = 'robo-msg ' + cls; }
+  Array.prototype.forEach.call(app.querySelectorAll('.pad button'), function(b){
+    b.onclick = function(){ if(running || prog.length>=MAXCMD) return; prog.push(b.getAttribute('data-d')); beep(600,.04); drawProg(); };
+  });
+  byId('del').onclick = function(){ if(!running){ prog.pop(); drawProg(); } };
+  byId('clr').onclick = function(){ if(!running){ prog = []; drawProg(); draw(find('S')); msg('',''); } };
+  byId('run').onclick = function(){
+    if(running) return;
+    if(!prog.length){ msg('命令を並べてから実行しよう', 'bad'); return; }
+    running = true; msg('実行中…', '');
+    var pos = find('S'), star = !find('*'), trail = {}, i = 0, g = MAPS[stage];
+    trail[pos[0]+','+pos[1]] = 1;
+    draw(pos, trail);
+    (function step(){
+      if(i>=prog.length){ fail('命令が終わったけど、まだゴールじゃない'); return; }
+      var d = DIRS[prog[i]], nr = pos[0]+d[0], nc = pos[1]+d[1];
+      drawProg(i);
+      if(nr<0||nr>4||nc<0||nc>4||g[nr][nc]==='#'){ draw(pos, trail, true); fail((i+1) + '番目の命令で壁にぶつかった'); return; }
+      pos = [nr,nc]; trail[nr+','+nc] = 1; beep(500+i*20,.05,'triangle');
+      if(g[nr][nc]==='*') star = true;
+      draw(pos, trail); i++;
+      if(g[nr][nc]==='G'){
+        if(star){ clearStage(); return; }
+        fail('★を通らずにゴールしてしまった'); return;
+      }
+      later(step, 280);
+    })();
+  };
+  function fail(t){
+    running = false; fails[stage]++; beep(150,.25,'square',.1);
+    msg('バグ発見！ ' + t + '。どこを直す？', 'bad');
+  }
+  function clearStage(){
+    msg('ステージクリア！', 'good'); beep(880,.1); later(function(){ beep(1175,.15); }, 120);
+    later(function(){
+      running = false; stage++;
+      if(stage<3) setStage();
+      else{
+        var sc = 1; fails.forEach(function(f){ sc += Math.max(12, 33 - f*7); });
+        result(m, clamp(sc), 'やり直した回数：' + fails.join('回・') + '回',
+          '<p style="margin:8px 0 0;font-size:15px">ロボットは命令どおりにしか動きません。思いどおりに動かない所を見つけて直すことを「デバッグ」と言います。</p>');
+      }
+    }, 900);
+  }
+  setStage();
+}
+
+/* ---------- 認定証 ---------- */
+function radarSVG(size){
+  var cx = size/2, cy = size/2 + 6, R = size*0.33, n = M.length, h = '';
+  function pt(i, r){ var a = -Math.PI/2 + i*2*Math.PI/n; return [cx + r*Math.cos(a), cy + r*Math.sin(a)]; }
+  [0.25,0.5,0.75,1].forEach(function(f){
+    h += '<polygon points="' + M.map(function(_,i){ return pt(i,R*f).join(','); }).join(' ') + '" fill="none" stroke="#C4D7EC" stroke-width="1.5"/>';
+  });
+  M.forEach(function(_,i){ var p = pt(i,R); h += '<line x1="' + cx + '" y1="' + cy + '" x2="' + p[0] + '" y2="' + p[1] + '" stroke="#C4D7EC" stroke-width="1.5"/>'; });
+  h += '<polygon points="' + M.map(function(m,i){ return pt(i, R*Math.max(.04,(S.scores[m.id]||0)/100)).join(','); }).join(' ') + '" fill="rgba(255,201,60,.55)" stroke="#1B2A4A" stroke-width="3" stroke-linejoin="round"/>';
+  M.forEach(function(m,i){
+    var p = pt(i, R+34), anchor = Math.abs(p[0]-cx)<5 ? 'middle' : (p[0]>cx ? 'start' : 'end');
+    if(anchor!=='middle') p[0] += (p[0]>cx ? -14 : 14);
+    h += '<text x="' + p[0] + '" y="' + (p[1]-4) + '" text-anchor="' + anchor + '" font-size="15" font-weight="700" fill="' + m.hex + '">' + m.skill + '</text>';
+    h += '<text x="' + p[0] + '" y="' + (p[1]+15) + '" text-anchor="' + anchor + '" font-size="15" fill="#1B2A4A">' + (S.scores[m.id]||0) + '</text>';
+  });
+  return '<svg class="radar" viewBox="-50 -14 ' + (size+100) + ' ' + (size+20) + '" role="img" aria-label="5つの力のレーダーチャート">' + h + '</svg>';
+}
+function topMission(){
+  var best = M[0];
+  M.forEach(function(m){ if((S.scores[m.id]||0) > (S.scores[best.id]||0)) best = m; });
+  return best;
+}
+function today(){ var d = new Date(); return d.getFullYear() + '年' + (d.getMonth()+1) + '月' + d.getDate() + '日'; }
+
+function showCert(){
+  clearAll();
+  var t = topMission(), total = M.reduce(function(a,m){ return a + (S.scores[m.id]||0); }, 0);
+  app.innerHTML =
+    '<button class="back" id="bk">← ミッション一覧</button>' +
+    '<div class="cert" id="cert">' +
+      '<div class="cert-kicker">5つのミッション 全クリア</div>' +
+      '<h2>ITしごと力 認定証</h2>' +
+      '<div class="cert-name">' + (S.name ? esc(S.name) : 'あなた') + ' さん</div>' +
+      radarSVG(340) +
+      '<div class="total">5つの合計 ' + total + ' 点 ／ 500点</div>' +
+      '<div class="top" style="margin-top:8px">いちばんの力<b style="color:' + t.hex + '">' + t.skill + '</b></div>' +
+      '<div class="job">この力がいきる仕事<br><b>' + t.job + '</b><br>' + t.jobText + '</div>' +
+      '<div class="issuer">' + today() + '<br>' + ISSUER + '</div>' +
+    '</div>' +
+    '<div class="stack" style="margin-top:18px">' +
+      '<button class="btn" id="dl">認定証を画像で保存</button>' +
+      '<p class="hint" style="text-align:center;margin:0">うまく保存できないときは、画面のスクリーンショットでもOK</p>' +
+    '</div>' +
+    '<div class="message"><h3>AIがあれば、ITの人はいらない？</h3>' +
+      '<p>AIはプログラムを速く書けます。でも「何を作るか決める」「それが正しいか確かめる」「まちがっていたら直して責任をもつ」のは人です。</p>' +
+      '<p style="margin:0">今日の5つの力は、AIを使いこなす側の人に欠かせない力です。</p></div>' +
+    '<div class="stack" style="margin-top:18px"><button class="btn sub" id="retry">点数を上げにいく</button><button class="back" id="reset" style="display:block;margin:10px auto 0">記録をすべて消して最初から</button></div>' +
+    '<p class="foot">' + SCHOOL + '</p>';
+  bindBack();
+  byId('retry').onclick = showMap;
+  byId('reset').onclick = function(){ if(confirm('この端末の記録をすべて消しますか？')){ S = {name:'', scores:{}, iaiBest:S.iaiBest}; save(); showTitle(); } };
+  byId('dl').onclick = function(){ saveCertImage(t, total); };
+  beep(784,.1,'triangle',.12); later(function(){ beep(1047,.2,'triangle',.12); }, 130);
+}
+
+function saveCertImage(t, total){
+  var W = 1080, H = 1500, c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = W; c.height = H;
+  var F = '"BIZ UDPGothic","Meiryo",sans-serif', D = '"Dela Gothic One","BIZ UDPGothic",sans-serif';
+  function draw(){
+    x.fillStyle = '#fff'; x.fillRect(0,0,W,H);
+    for(var g=0; g<=W; g+=24){ x.strokeStyle = g%120===0 ? '#C4D7EC' : '#E6EEF7'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(g,0); x.lineTo(g,H); x.stroke(); }
+    for(var g2=0; g2<=H; g2+=24){ x.strokeStyle = g2%120===0 ? '#C4D7EC' : '#E6EEF7'; x.beginPath(); x.moveTo(0,g2); x.lineTo(W,g2); x.stroke(); }
+    x.strokeStyle = '#1B2A4A'; x.lineWidth = 10; x.strokeRect(40,40,W-80,H-80);
+    x.textAlign = 'center'; x.fillStyle = '#4A5A7A'; x.font = '34px ' + F; x.fillText('5つのミッション 全クリア', W/2, 150);
+    x.fillStyle = '#1B2A4A'; x.font = '84px ' + D; x.fillText('ITしごと力 認定証', W/2, 260);
+    x.font = 'bold 60px ' + F; var nm = (S.name || 'あなた') + ' さん'; x.fillText(nm, W/2, 380);
+    var nw = x.measureText(nm).width; x.lineWidth = 6; x.beginPath(); x.moveTo(W/2-nw/2-30, 405); x.lineTo(W/2+nw/2+30, 405); x.stroke();
+    // radar
+    var cx = W/2, cy = 765, R = 210, n = M.length;
+    function pt(i,r){ var a = -Math.PI/2 + i*2*Math.PI/n; return [cx + r*Math.cos(a), cy + r*Math.sin(a)]; }
+    x.strokeStyle = '#C4D7EC'; x.lineWidth = 3;
+    [0.25,0.5,0.75,1].forEach(function(f){ x.beginPath(); M.forEach(function(_,i){ var p = pt(i,R*f); i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]); }); x.closePath(); x.stroke(); });
+    M.forEach(function(_,i){ var p = pt(i,R); x.beginPath(); x.moveTo(cx,cy); x.lineTo(p[0],p[1]); x.stroke(); });
+    x.beginPath(); M.forEach(function(m,i){ var p = pt(i, R*Math.max(.04,(S.scores[m.id]||0)/100)); i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]); }); x.closePath();
+    x.fillStyle = 'rgba(255,201,60,.6)'; x.fill(); x.strokeStyle = '#1B2A4A'; x.lineWidth = 6; x.lineJoin = 'round'; x.stroke();
+    M.forEach(function(m,i){
+      var p = pt(i, R+70); x.textAlign = 'center';
+      x.fillStyle = m.hex; x.font = 'bold 38px ' + F; x.fillText(m.skill, p[0], p[1]);
+      x.fillStyle = '#1B2A4A'; x.font = '36px ' + F; x.fillText(String(S.scores[m.id]||0), p[0], p[1]+42);
+    });
+    x.textAlign = 'center'; x.fillStyle = '#1B2A4A'; x.font = '34px ' + F; x.fillText('5つの合計 ' + total + ' 点 ／ 500点', W/2, 1100);
+    x.font = '34px ' + F; x.fillText('いちばんの力', W/2, 1160);
+    x.fillStyle = t.hex; x.font = '70px ' + D; x.fillText(t.skill, W/2, 1235);
+    x.fillStyle = '#FFF6DA'; x.fillRect(110,1265,W-220,100); x.strokeStyle = '#1B2A4A'; x.lineWidth = 4; x.strokeRect(110,1265,W-220,100);
+    x.fillStyle = '#1B2A4A'; x.font = 'bold 40px ' + F; x.fillText('この力がいきる仕事：' + t.job, W/2, 1330);
+    x.fillStyle = '#4A5A7A'; x.font = '30px ' + F; x.fillText(today() + '　' + ISSUER, W/2, 1420);
+    c.toBlob(function(b){
+      var url = URL.createObjectURL(b), a = document.createElement('a');
+      a.href = url; a.download = 'ITしごと力認定証.png'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+    }, 'image/png');
+  }
+  if(document.fonts && document.fonts.load){
+    Promise.all([document.fonts.load('84px "Dela Gothic One"'), document.fonts.load('bold 40px "BIZ UDPGothic"')]).then(draw, draw);
+  }else draw();
+}
+
+/* ---------- start ---------- */
+if(S.scores && Object.keys(S.scores).length) showMap(); else showTitle();
+})();
