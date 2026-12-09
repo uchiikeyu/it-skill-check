@@ -251,3 +251,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--c-pita);outline
 .bins button[disabled]{opacity:.4}
 .sort-info{display:flex;justify-content:space-between;width:100%;font-weight:700}
 @media (prefers-reduced-motion:reduce){.belt .item{transition:none}.sort-rule.flash{animation:none}}
+
+/* みんなのプレイ回数 */
+.pop{margin:0 0 14px;text-align:center;font-weight:700;background:var(--run);border:3px solid var(--ink);border-radius:999px;padding:6px 14px}
+.pop b{font-family:var(--display);font-weight:400;font-size:22px}
+.hot{display:inline-block;margin-left:8px;font-style:normal;font-family:var(--body);font-size:12px;font-weight:700;background:var(--err);color:#fff;border-radius:4px;padding:1px 6px;vertical-align:3px}
+.pop[hidden],.hot[hidden]{display:none}

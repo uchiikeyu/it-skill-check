@@ -50,6 +50,43 @@ function hitOncePerDay(k){
   hit(k);
 }
 
+/* ---------- みんなのプレイ回数（元総社中版の回数も合算） ---------- */
+var POP_MIN = 30;           // 合計がこれ未満なら表示しない
+var popStats = null, popAt = 0;
+function getCount(ns, key){
+  return fetch('https://abacus.jasoncameron.dev/get/' + ns + '/' + key, {cache:'no-store'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){ return typeof j.value === 'number' ? j.value : 0; })
+    .catch(function(){ return null; });
+}
+function loadPop(){
+  if(location.protocol === 'file:') return;
+  if(popStats && performance.now() - popAt < 60000){ applyPop(); return; }
+  var ids = ['pita','iai','memo','bug'];
+  var jobs = [];
+  ids.forEach(function(id){ jobs.push(getCount(CNT_NS, 'play-' + id)); jobs.push(getCount('itskillcheck-2026', 'play-' + id)); });
+  jobs.push(getCount(CNT_NS, 'play-sort'));
+  jobs.push(getCount('itskillcheck-2026', 'play-robo'));
+  Promise.all(jobs).then(function(v){
+    if(v.every(function(x){ return x === null; })) return;
+    var n = function(x){ return x || 0; }, per = {};
+    ids.forEach(function(id, i){ per[id] = n(v[i*2]) + n(v[i*2+1]); });
+    per.sort = n(v[8]);
+    var total = per.pita + per.iai + per.memo + per.bug + per.sort + n(v[9]);
+    var top = Object.keys(per).sort(function(a,b){ return per[b] - per[a]; })[0];
+    popStats = {total:total, top:top}; popAt = performance.now();
+    applyPop();
+  });
+}
+function applyPop(){
+  var el = document.getElementById('pop');
+  if(!el || !popStats || popStats.total < POP_MIN) return;
+  el.innerHTML = 'みんなで <b>' + popStats.total.toLocaleString() + '回</b> プレイ！';
+  el.hidden = false;
+  var hot = document.querySelector('[data-hot="' + popStats.top + '"]');
+  if(hot) hot.hidden = false;
+}
+
 /* ---------- helpers ---------- */
 var app = document.getElementById('app');
 var timers = [];
@@ -116,13 +153,14 @@ function showTitle(){
 function showMap(){
   clearAll();
   var done = M.filter(function(m){ return S.scores[m.id] != null; }).length;
-  var h = '<div class="map-head"><h2>ミッション</h2><span class="who">' + (S.name ? esc(S.name)+' さん' : '') + '　' + done + '/5 クリア</span></div>';
+  var h = '<div class="map-head"><h2>ミッション</h2><span class="who">' + (S.name ? esc(S.name)+' さん' : '') + '　' + done + '/5 クリア</span></div>' +
+    '<p class="pop" id="pop" hidden></p>';
   h += '<span class="terminal" style="font-weight:700;padding:8px">はじめ</span><span class="arrow"></span>';
   M.forEach(function(m){
     var sc = S.scores[m.id];
     h += '<button class="process mission' + (sc!=null?' done':'') + '" data-id="' + m.id + '">' +
          '<span class="chip" style="background:' + m.color + '">' + m.mark + '</span>' +
-         '<span class="txt"><b>' + m.name + '</b><span>' + m.skill + 'をチェック</span></span>' +
+         '<span class="txt"><b>' + m.name + '<em class="hot" data-hot="' + m.id + '" hidden>人気No.1</em></b><span>' + m.skill + 'をチェック</span></span>' +
          (sc!=null ? '<span class="score">' + sc + '</span>' : '<span class="score empty">未挑戦</span>') +
          '</button><span class="arrow"></span>';
   });
@@ -139,6 +177,7 @@ function showMap(){
     b.onclick = function(){ beep(520,.06); showGame(b.getAttribute('data-id')); };
   });
   if(ready){ byId('toCert').onclick = showCert; byId('dec').onclick = showCert; }
+  loadPop();
   byId('toTitle').onclick = showTitle;
 }
 
