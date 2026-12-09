@@ -7,7 +7,6 @@
 
 var SCHOOL = '中央情報大学校';
 var ISSUER = '中央情報大学校 教務部長 内池 雄';
-var EVENT  = '青少年と未来をつなぐ教室（前橋市立元総社中学校 2026年12月9日）';
 var KEY = 'itskill_v1';
 
 var M = [
@@ -23,9 +22,9 @@ var M = [
   {id:'bug', mark:'観', name:'バグさがし', skill:'観察力', color:'var(--c-bug)', hex:'#1FA3A3',
    job:'セキュリティエンジニア', jobText:'何万行ものプログラムの中から、あやしい1か所を見つけ出す仕事。',
    how:['1つだけちがう文字（バグ）を探す','見つけたら、そこをタップ','制限時間は25秒。まちがえると2秒へる']},
-  {id:'robo', mark:'論', name:'ロボット道順', skill:'論理力', color:'var(--c-robo)', hex:'#F08A24',
-   job:'システムエンジニア', jobText:'「順番」と「もしも」を組み合わせて、世の中の仕組みを設計する仕事。',
-   how:['矢印ボタンで、命令を並べる','「実行」を押すと、ロボットが動く','黒いマスは壁。全3ステージ']}
+  {id:'sort', mark:'論', name:'仕分けライン', skill:'論理力', color:'var(--c-robo)', hex:'#F08A24',
+   job:'システムエンジニア', jobText:'「もしも〜なら」を組み合わせて、世の中の仕組みを設計する仕事。',
+   how:['上に「仕分けのルール」が出る','落ちてくる物を、ルールどおりに左か右へ','ルールはだんだん変わる。全部で24個']}
 ];
 
 /* ---------- storage ---------- */
@@ -51,7 +50,7 @@ function hitOncePerDay(k){
   hit(k);
 }
 
-/* ---------- みんなのプレイ回数（芳賀中版以降の回数も合算） ---------- */
+/* ---------- みんなのプレイ回数（元総社中版の回数も合算） ---------- */
 var POP_MIN = 30;           // 合計がこれ未満なら表示しない
 var popStats = null, popAt = 0;
 function getCount(ns, key){
@@ -63,17 +62,15 @@ function getCount(ns, key){
 function loadPop(){
   if(location.protocol === 'file:') return;
   if(popStats && performance.now() - popAt < 60000){ applyPop(); return; }
-  var ids = ['pita','iai','memo','bug'];
+  // 2つの版（元総社中版=itskillcheck-2026、芳賀中版以降=itskill-v2）を合算。ロボット道順は合計にだけ入れる
+  var ids = ['pita','iai','memo','bug','sort'], NS2 = ['itskillcheck-2026','itskill-v2'];
   var jobs = [];
-  ids.forEach(function(id){ jobs.push(getCount(CNT_NS, 'play-' + id)); jobs.push(getCount('itskill-v2', 'play-' + id)); });
-  jobs.push(getCount(CNT_NS, 'play-robo'));
-  jobs.push(getCount('itskill-v2', 'play-sort'));
+  ids.forEach(function(id){ NS2.forEach(function(ns){ jobs.push(getCount(ns, 'play-' + id)); }); });
+  jobs.push(getCount('itskillcheck-2026', 'play-robo'));
   Promise.all(jobs).then(function(v){
     if(v.every(function(x){ return x === null; })) return;
-    var n = function(x){ return x || 0; }, per = {};
-    ids.forEach(function(id, i){ per[id] = n(v[i*2]) + n(v[i*2+1]); });
-    per.robo = n(v[8]);
-    var total = per.pita + per.iai + per.memo + per.bug + per.robo + n(v[9]);
+    var n = function(x){ return x || 0; }, per = {}, total = n(v[10]);
+    ids.forEach(function(id, i){ per[id] = n(v[i*2]) + n(v[i*2+1]); total += per[id]; });
     var top = Object.keys(per).sort(function(a,b){ return per[b] - per[a]; })[0];
     popStats = {total:total, top:top}; popAt = performance.now();
     applyPop();
@@ -93,14 +90,19 @@ var app = document.getElementById('app');
 var timers = [];
 function later(fn, ms){ var t = setTimeout(fn, ms); timers.push(t); return t; }
 var rafId = 0;
-function clearAll(){ timers.forEach(clearTimeout); timers = []; cancelAnimationFrame(rafId); keyHandler = null; }
+function clearAll(){ timers.forEach(clearTimeout); timers = []; cancelAnimationFrame(rafId); keyHandler = null; arrowHandler = null; }
 function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function clamp(v){ return Math.max(0, Math.min(100, Math.round(v))); }
 function byId(id){ return document.getElementById(id); }
 function mission(id){ for(var i=0;i<M.length;i++) if(M[i].id===id) return M[i]; }
 function rnd(a,b){ return a + Math.random()*(b-a); }
 
-var keyHandler = null;
+var keyHandler = null, arrowHandler = null;
+document.addEventListener('keydown', function(e){
+  if(arrowHandler && (e.code==='ArrowLeft' || e.code==='ArrowRight')){
+    e.preventDefault(); if(!e.repeat) arrowHandler(e.code==='ArrowLeft' ? 'L' : 'R');
+  }
+});
 document.addEventListener('keydown', function(e){
   if(keyHandler && (e.code==='Space' || e.code==='Enter') && document.activeElement.tagName!=='INPUT'){
     e.preventDefault(); if(!e.repeat) keyHandler(e);
@@ -187,7 +189,7 @@ function bindBack(){ byId('bk').onclick = showMap; }
 
 function showGame(id){
   clearAll();
-  ({pita:gPita, iai:gIai, memo:gMemo, bug:gBug, robo:gRobo})[id]();
+  ({pita:gPita, iai:gIai, memo:gMemo, bug:gBug, sort:gSort})[id]();
   window.scrollTo(0,0);
 }
 
@@ -399,103 +401,101 @@ function gBug(){
   byId('b').onclick = function(){ byId('b').style.display='none'; playing = true; endAt = performance.now()+LIMIT*1000; build(); loop(); };
 }
 
-/* ---------- 5. ロボット道順 ---------- */
-var MAPS = [
-  ['S..#.',
-   '##.#.',
-   '.....',
-   '.###.',
-   '....G'],
-  ['..#G.',
-   '.#...',
-   '...#.',
-   '#.#..',
-   'S...#'],
-  ['...#G',
-   '.#.#.',
-   '.#*..',
-   '.###.',
-   'S....']
+/* ---------- 5. 仕分けライン ---------- */
+var COLORS = [{n:'赤', hex:'#E8453C'}, {n:'青', hex:'#3B7DD8'}, {n:'黄', hex:'#FFC93C'}];
+var SHAPES = ['丸', '三角', '四角'];
+var RULES = [
+  {text:'赤い物は 右へ', q:'赤い？', f:function(o){ return o.c==='赤'; }, sec:2.6},
+  {text:'丸い物は 右へ', q:'丸い？', f:function(o){ return o.s==='丸'; }, sec:2.4},
+  {text:'赤くて丸い物 だけ 右へ', q:'赤くて丸い？', f:function(o){ return o.c==='赤' && o.s==='丸'; }, sec:2.3},
+  {text:'赤い物 か 丸い物 は 右へ', q:'赤い？ それとも 丸い？', f:function(o){ return o.c==='赤' || o.s==='丸'; }, sec:2.1}
 ];
-var MAXCMD = 14;
-var DIRS = {'↑':[-1,0],'↓':[1,0],'←':[0,-1],'→':[0,1]};
-function gRobo(){
-  var m = mission('robo');
-  var stage = 0, fails = [0,0,0], prog = [], running = false;
+var PER = 6;
+function shapeSVG(o){
+  var c = COLORS.filter(function(x){ return x.n===o.c; })[0].hex, st = 'stroke="#1B2A4A" stroke-width="5"';
+  var body = o.s==='丸' ? '<circle cx="50" cy="50" r="40" fill="' + c + '" ' + st + '/>' :
+             o.s==='三角' ? '<polygon points="50,8 93,88 7,88" fill="' + c + '" ' + st + ' stroke-linejoin="round"/>' :
+             '<rect x="12" y="12" width="76" height="76" rx="6" fill="' + c + '" ' + st + '/>';
+  return '<svg viewBox="0 0 100 100" aria-label="' + o.c + 'い' + o.s + '">' + body + '</svg>';
+}
+function gSort(){
+  var m = mission('sort');
   app.innerHTML = head(m) +
-    '<div class="stage" id="st" style="justify-content:flex-start">' +
-    '<div style="font-weight:700;margin-bottom:8px" id="sg"></div>' +
-    '<div class="robo-board" id="bd"></div>' +
-    '<div class="prog" id="pg"></div>' +
-    '<div class="pad"><button data-d="↑" aria-label="上">↑</button><button data-d="↓" aria-label="下">↓</button><button data-d="←" aria-label="左">←</button><button data-d="→" aria-label="右">→</button></div>' +
-    '<div class="pad2"><button id="del">1つ消す</button><button id="clr">全部消す</button><button class="run" id="run">実行 ▶</button></div>' +
-    '<div class="robo-msg" id="ms"></div></div>';
+    '<div class="stage sort-stage" id="st">' +
+      '<div class="sort-rule" id="rl"><span class="lv" id="lv">ルール 1 / 4</span><span class="dia" id="dq"></span><span class="yn"><b>はい → 右</b>　いいえ → 左</span></div>' +
+      '<div class="belt" id="bt"><div class="item" id="it"></div><div class="floor"></div><div class="sort-msg" id="sm">スタートを押してね</div></div>' +
+      '<div class="bins"><button id="bl" disabled>← 左</button><button id="br" disabled>右 →</button></div>' +
+      '<div class="sort-info"><span id="ok">正解 0</span><span id="cnt">0 / 24</span></div>' +
+      '<button class="btn" id="b" style="margin-top:14px;max-width:240px">スタート</button>' +
+    '</div>';
   bindBack();
-  function find(ch){ var g = MAPS[stage]; for(var r=0;r<5;r++){ var c = g[r].indexOf(ch); if(c>=0) return [r,c]; } return null; }
-  function draw(pos, trail, crash){
-    var g = MAPS[stage], h = '';
-    for(var r=0;r<5;r++) for(var c=0;c<5;c++){
-      var ch = g[r][c], cls = ch==='#'?'wall':ch==='G'?'goal':'', inner = ch==='G'?'G':ch==='*'?'<span class="star">★</span>':'';
-      if(trail && trail[r+','+c] && ch!=='#' && ch!=='G') cls += ' trail';
-      if(pos && pos[0]===r && pos[1]===c) inner += '<span class="robot' + (crash?' crash':'') + '"></span>';
-      h += '<div class="' + cls + '">' + inner + '</div>';
+  var lvl = 0, n = 0, correct = 0, pts = 0, cur = null, t0 = 0, lim = 0, live = false;
+  var it = byId('it');
+  function pick(rule){
+    var want = Math.random() < .5, o;
+    do{ o = {c:COLORS[Math.floor(Math.random()*3)].n, s:SHAPES[Math.floor(Math.random()*3)]}; }while(rule.f(o) !== want);
+    return o;
+  }
+  function showRule(){
+    var r = RULES[lvl];
+    byId('lv').textContent = 'ルール ' + (lvl+1) + ' / 4';
+    byId('dq').textContent = 'もしも ' + r.q;
+    byId('rl').classList.remove('flash'); void byId('rl').offsetWidth; byId('rl').classList.add('flash');
+  }
+  function next(){
+    if(n >= RULES.length*PER){ finish(); return; }
+    var nl = Math.floor(n / PER);
+    if(nl !== lvl || n === 0){
+      lvl = nl; showRule();
+      if(n > 0){
+        live = false; it.innerHTML = ''; byId('sm').textContent = 'ルールが変わった！'; beep(740,.08); later(function(){ beep(988,.1); }, 110);
+        later(function(){ byId('sm').textContent = ''; spawn(); }, 1300);
+        return;
+      }
     }
-    byId('bd').innerHTML = h;
+    spawn();
   }
-  function drawProg(now){
-    var pg = byId('pg');
-    if(!prog.length){ pg.innerHTML = '<span class="empty">ここに命令が並びます（最大' + MAXCMD + '個）</span>'; return; }
-    pg.innerHTML = prog.map(function(d,i){ return '<span' + (i===now?' class="now"':'') + '>' + d + '</span>'; }).join('');
+  function spawn(){
+    var r = RULES[lvl];
+    cur = pick(r); lim = r.sec*1000; t0 = performance.now(); live = true;
+    it.className = 'item'; it.style.transform = ''; it.innerHTML = shapeSVG(cur); it.style.top = '0px';
+    loop();
   }
-  function setStage(){
-    prog = []; byId('sg').textContent = 'ステージ ' + (stage+1) + ' / 3' + (find('*') ? '　★を通ってからG' : '　Gまで連れていこう');
-    draw(find('S')); drawProg(); msg('', '');
+  function loop(){
+    if(!live) return;
+    var p = (performance.now()-t0)/lim, h = byId('bt').clientHeight - it.offsetHeight - 8;
+    it.style.top = Math.min(1,p)*h + 'px';
+    if(p >= 1){ judge(null); return; }
+    rafId = requestAnimationFrame(loop);
   }
-  function msg(t, cls){ var e = byId('ms'); e.textContent = t; e.className = 'robo-msg ' + cls; }
-  Array.prototype.forEach.call(app.querySelectorAll('.pad button'), function(b){
-    b.onclick = function(){ if(running || prog.length>=MAXCMD) return; prog.push(b.getAttribute('data-d')); beep(600,.04); drawProg(); };
-  });
-  byId('del').onclick = function(){ if(!running){ prog.pop(); drawProg(); } };
-  byId('clr').onclick = function(){ if(!running){ prog = []; drawProg(); draw(find('S')); msg('',''); } };
-  byId('run').onclick = function(){
-    if(running) return;
-    if(!prog.length){ msg('命令を並べてから実行しよう', 'bad'); return; }
-    running = true; msg('実行中…', '');
-    var pos = find('S'), star = !find('*'), trail = {}, i = 0, g = MAPS[stage];
-    trail[pos[0]+','+pos[1]] = 1;
-    draw(pos, trail);
-    (function step(){
-      if(i>=prog.length){ fail('命令が終わったけど、まだゴールじゃない'); return; }
-      var d = DIRS[prog[i]], nr = pos[0]+d[0], nc = pos[1]+d[1];
-      drawProg(i);
-      if(nr<0||nr>4||nc<0||nc>4||g[nr][nc]==='#'){ draw(pos, trail, true); fail((i+1) + '番目の命令で壁にぶつかった'); return; }
-      pos = [nr,nc]; trail[nr+','+nc] = 1; beep(500+i*20,.05,'triangle');
-      if(g[nr][nc]==='*') star = true;
-      draw(pos, trail); i++;
-      if(g[nr][nc]==='G'){
-        if(star){ clearStage(); return; }
-        fail('★を通らずにゴールしてしまった'); return;
-      }
-      later(step, 280);
-    })();
+  function judge(side){
+    if(!live) return;
+    live = false; cancelAnimationFrame(rafId);
+    var right = RULES[lvl].f(cur), ok = side !== null && ((side==='R') === right);
+    var left = Math.max(0, 1 - (performance.now()-t0)/lim);
+    n++;
+    if(ok){ correct++; pts += 3 + 1.17*left; beep(880,.06,'triangle'); }
+    else{ beep(150,.18,'square',.1); byId('st').classList.remove('shake'); void byId('st').offsetWidth; byId('st').classList.add('shake'); }
+    it.classList.add(side===null ? 'drop' : (side==='L' ? 'go-l' : 'go-r'));
+    it.classList.add(ok ? 'good' : 'bad');
+    byId('sm').textContent = side===null ? '時間切れ！ 正しくは ' + (right ? '右' : '左') : (ok ? '' : 'ざんねん！ 正しくは ' + (right ? '右' : '左'));
+    byId('ok').textContent = '正解 ' + correct; byId('cnt').textContent = n + ' / 24';
+    later(function(){ if(byId('sm')) { if(ok) byId('sm').textContent = ''; next(); } }, ok ? 260 : 800);
+  }
+  function press(side){ if(live) judge(side); }
+  tap(byId('bl'), function(){ press('L'); });
+  tap(byId('br'), function(){ press('R'); });
+  function finish(){
+    live = false; arrowHandler = null; byId('bl').disabled = byId('br').disabled = true;
+    it.innerHTML = ''; byId('sm').textContent = 'おしまい';
+    result(m, clamp(pts), '24個のうち 正解 ' + correct + ' 個',
+      '<p style="margin:8px 0 0;font-size:15px">「もしも〜なら右、ちがえば左」のように、条件で道を分けることを「条件分岐」と言います。どんなプログラムにも出てくる、いちばん大事な考え方です。</p>');
+  }
+  byId('b').onclick = function(){
+    byId('b').style.display = 'none'; byId('bl').disabled = byId('br').disabled = false; byId('sm').textContent = '';
+    arrowHandler = press; next();
   };
-  function fail(t){
-    running = false; fails[stage]++; beep(150,.25,'square',.1);
-    msg('バグ発見！ どこを直す？\n' + t, 'bad');
-  }
-  function clearStage(){
-    msg('ステージクリア！', 'good'); beep(880,.1); later(function(){ beep(1175,.15); }, 120);
-    later(function(){
-      running = false; stage++;
-      if(stage<3) setStage();
-      else{
-        var sc = 1; fails.forEach(function(f){ sc += Math.max(12, 33 - f*7); });
-        result(m, clamp(sc), 'やり直した回数：' + fails.join('回・') + '回',
-          '<p style="margin:8px 0 0;font-size:15px">ロボットは命令どおりにしか動きません。思いどおりに動かない所を見つけて直すことを「デバッグ」と言います。</p>');
-      }
-    }, 900);
-  }
-  setStage();
+  showRule();
 }
 
 /* ---------- 認定証 ---------- */

@@ -228,6 +228,30 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--c-pita);outline
   #app{max-width:600px}
 }
 
+/* 仕分けライン */
+.sort-stage{justify-content:flex-start;gap:10px}
+.sort-rule{width:100%;border:3px solid var(--ink);border-radius:6px;background:#FFF6DA;padding:8px 10px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.sort-rule .lv{font-size:13px;color:var(--ink-soft);font-weight:700}
+.sort-rule .dia{font-family:var(--body);font-weight:700;font-size:22px;line-height:1.35}
+.sort-rule .yn{font-size:15px}
+.sort-rule .yn b{color:var(--c-robo)}
+.sort-rule.flash{animation:flash .6s}
+@keyframes flash{0%{background:var(--run);transform:scale(1.04)}100%{background:#FFF6DA;transform:scale(1)}}
+.belt{position:relative;width:100%;height:230px;border-left:3px dashed var(--grid-strong);border-right:3px dashed var(--grid-strong);background:repeating-linear-gradient(0deg,#F4F8FC 0 14px,#fff 14px 28px)}
+.belt .item{position:absolute;left:50%;width:84px;height:84px;margin-left:-42px;transition:transform .25s ease-in,opacity .25s}
+.belt .item svg{width:100%;height:100%;display:block}
+.belt .item.go-l{transform:translateX(-150px) rotate(-30deg);opacity:0}
+.belt .item.go-r{transform:translateX(150px) rotate(30deg);opacity:0}
+.belt .item.drop{transform:translateY(40px);opacity:0}
+.belt .floor{position:absolute;left:0;right:0;bottom:0;height:6px;background:var(--ink)}
+.sort-msg{position:absolute;left:0;right:0;top:40%;font-weight:700;font-size:20px;color:var(--err);pointer-events:none}
+.bins{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+.bins button{border:3px solid var(--ink);border-radius:6px;background:var(--paper);font-family:var(--body);font-size:24px;font-weight:700;padding:16px 0;box-shadow:0 4px 0 var(--ink);color:var(--ink)}
+.bins button:active{transform:translateY(4px);box-shadow:0 0 0 var(--ink)}
+.bins button[disabled]{opacity:.4}
+.sort-info{display:flex;justify-content:space-between;width:100%;font-weight:700}
+@media (prefers-reduced-motion:reduce){.belt .item{transition:none}.sort-rule.flash{animation:none}}
+
 /* みんなのプレイ回数 */
 .pop{margin:0 0 14px;text-align:center;font-weight:700;background:var(--run);border:3px solid var(--ink);border-radius:999px;padding:6px 14px}
 .pop b{font-family:var(--display);font-weight:400;font-size:22px}
