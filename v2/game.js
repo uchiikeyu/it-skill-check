@@ -286,19 +286,24 @@ function gMemo(){
     if(newSeq){ seq = []; for(var k=0;k<len;k++){ var r; do{ r = Math.floor(Math.random()*9); }while(k>0 && r===seq[k-1]); seq.push(r); } }
     byId('lv').textContent = 'レベル ' + len; byId('hint').textContent = 'よく見て…';
     var gap = Math.max(380, 620 - len*25);
-    seq.forEach(function(c, k){ later(function(){ flash(c,'lit',gap*0.7); beep(tones[c],.18,'sine',.12); }, 500 + k*gap); });
-    later(function(){ pos = 0; enable(true); byId('hint').textContent = '同じ順番でタップ！'; }, 500 + seq.length*gap);
+    seq.forEach(function(c, k){ later(function(){ flash(c,'lit',gap*0.7); beep(tones[c],.18,'sine',.12); }, 900 + k*gap); });
+    later(function(){ pos = 0; enable(true); byId('hint').textContent = '同じ順番でタップ！'; }, 900 + seq.length*gap);
   }
   Array.prototype.forEach.call(cells, function(c, i){
     tap(c, function(){
       if(!input) return;
       if(i===seq[pos]){
         flash(i,'hit',180); beep(tones[i],.12,'sine',.12); pos++;
-        if(pos===seq.length){ best = len; len++; enable(false); byId('hint').textContent = 'せいかい！'; later(function(){ play(true); }, 700); }
+        if(pos===seq.length){ best = len; len++; enable(false); byId('hint').textContent = 'せいかい！ 次は ' + len + ' 個'; later(function(){ play(true); }, 1500); }
       }else{
         flash(i,'miss',400); beep(150,.25,'square',.1); lives--; enable(false);
         byId('lf').textContent = 'のこり ' + (lives>0 ? '●' : '−');
-        if(lives>0){ byId('hint').textContent = 'おしい！ もう一度同じ順番'; later(function(){ play(false); }, 900); }
+        if(lives>0){
+          byId('hint').textContent = 'おしい！ のこり1回。準備ができたら押してね';
+          var rb = byId('b'); rb.textContent = 'もう一度見る'; rb.style.display = '';
+          rb.onclick = function(){ rb.style.display = 'none'; keyHandler = null; play(false); };
+          keyHandler = function(){ rb.onclick(); };
+        }
         else end();
       }
     });
