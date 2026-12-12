@@ -62,15 +62,15 @@ function getCount(ns, key){
 function loadPop(){
   if(location.protocol === 'file:') return;
   if(popStats && performance.now() - popAt < 60000){ applyPop(); return; }
-  // 2つの版（元総社中版=itskillcheck-2026、芳賀中版以降=itskill-v2）を合算。ロボット道順は合計にだけ入れる
-  var ids = ['pita','iai','memo','bug','sort'], NS2 = ['itskillcheck-2026','itskill-v2'];
+  // 3つの版（元総社中版・芳賀中版以降・オープンキャンパス版）を合算。ロボット道順は合計にだけ入れる
+  var ids = ['pita','iai','memo','bug','sort'], NS2 = ['itskillcheck-2026','itskill-v2','itskill-oc'];
   var jobs = [];
   ids.forEach(function(id){ NS2.forEach(function(ns){ jobs.push(getCount(ns, 'play-' + id)); }); });
   jobs.push(getCount('itskillcheck-2026', 'play-robo'));
   Promise.all(jobs).then(function(v){
     if(v.every(function(x){ return x === null; })) return;
-    var n = function(x){ return x || 0; }, per = {}, total = n(v[10]);
-    ids.forEach(function(id, i){ per[id] = n(v[i*2]) + n(v[i*2+1]); total += per[id]; });
+    var n = function(x){ return x || 0; }, per = {}, k = NS2.length, total = n(v[ids.length * k]);
+    ids.forEach(function(id, i){ per[id] = 0; for(var j = 0; j < k; j++) per[id] += n(v[i*k + j]); total += per[id]; });
     var top = Object.keys(per).sort(function(a,b){ return per[b] - per[a]; })[0];
     popStats = {total:total, top:top}; popAt = performance.now();
     applyPop();
